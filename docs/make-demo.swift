@@ -26,7 +26,7 @@ let otherLanguages = [
     Row(label: "西班牙语", text: "Es posible que llegue unos diez minutos tarde a la reunión de mañana, lo siento."), // es, 自然
     Row(label: "韩语", text: "내일 회의 나 10분 정도 늦을 수도 있어 미안 ㅠㅠ"),                                 // ko, 朋友聊天
 ]
-let menuLanguages = ["英语", "德语", "法语", "西班牙语", "日语", "韩语", "简体中文", "……"]
+let menuLanguages = ["英语", "德语", "法语", "西班牙语", "日语", "韩语", "……", "其他语言…"]
 
 // MARK: - State of one frame
 
@@ -311,8 +311,8 @@ add(f, 0.5)
 
 // 3. Other languages.
 f.bubbles = [Bubble(text: friendQuestion, mine: false)]
-f.caption = "③ 快捷键可以换成法语、日语、西班牙语……共 12 种语言"
-f.subcaption = "在菜单里给 ⌃⌥D、⌃⌥E 各选一种；原文用什么语言写都可以"
+f.caption = "③ 快捷键可以换成法语、日语、西班牙语……任何语言"
+f.subcaption = "在菜单里给 ⌃⌥D、⌃⌥E 各选一种，列表里没有的语言可以自己填"
 f.menu = LanguageMenu(checked: "英语", highlighted: nil)
 add(f, 1.0)
 f.menu?.highlighted = "德语"

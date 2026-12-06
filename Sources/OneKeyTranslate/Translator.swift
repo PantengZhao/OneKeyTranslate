@@ -1,68 +1,73 @@
 import Foundation
 
-/// The languages a shortcut can translate into. The raw value is the code stored in settings and in the sentence book.
-enum TargetLanguage: String, CaseIterable {
-    case english = "en", german = "de", french = "fr", spanish = "es", italian = "it", portuguese = "pt"
-    case dutch = "nl", russian = "ru", japanese = "ja", korean = "ko"
-    case chineseSimplified = "zh-Hans", chineseTraditional = "zh-Hant"
+/// A language a shortcut can translate into: one of the twelve built in, or any other the user types in the menu.
+/// The raw value is the code stored in settings and in the sentence book: "de", or "other:泰语" for a typed one.
+struct TargetLanguage: Hashable, MenuChoice {
+    let rawValue: String
+    /// How the prompts name it. A typed language is named the way the user typed it, which models understand.
+    let englishName: String
+    /// Its short Chinese name, as in "德语语气" or "译句子本-德语.pdf"; a typed language keeps what was typed.
+    let name: String
+    /// The formal and the informal way to address someone, in built-in languages that have both.
+    let addressForms: (formal: String, informal: String)?
 
-    /// How the prompts name it.
-    var englishName: String {
-        switch self {
-        case .english: return "English"
-        case .german: return "German"
-        case .french: return "French"
-        case .spanish: return "Spanish"
-        case .italian: return "Italian"
-        case .portuguese: return "Brazilian Portuguese"
-        case .dutch: return "Dutch"
-        case .russian: return "Russian"
-        case .japanese: return "Japanese"
-        case .korean: return "Korean"
-        case .chineseSimplified: return "Simplified Chinese"
-        case .chineseTraditional: return "Traditional Chinese"
+    private init(_ code: String, _ englishName: String, _ name: String, forms: (String, String)? = nil) {
+        rawValue = code
+        self.englishName = englishName
+        self.name = name
+        addressForms = forms.map { (formal: $0.0, informal: $0.1) }
+    }
+
+    static let english = TargetLanguage("en", "English", "英语")
+    static let german = TargetLanguage("de", "German", "德语", forms: ("Sie", "du"))
+    static let french = TargetLanguage("fr", "French", "法语", forms: ("vous", "tu"))
+    static let spanish = TargetLanguage("es", "Spanish", "西班牙语", forms: ("usted", "tú"))
+    static let italian = TargetLanguage("it", "Italian", "意大利语", forms: ("Lei", "tu"))
+    static let portuguese = TargetLanguage("pt", "Brazilian Portuguese", "葡萄牙语", forms: ("o senhor / a senhora", "você"))
+    static let dutch = TargetLanguage("nl", "Dutch", "荷兰语", forms: ("u", "je"))
+    static let russian = TargetLanguage("ru", "Russian", "俄语", forms: ("вы", "ты"))
+    static let japanese = TargetLanguage("ja", "Japanese", "日语", forms: ("the polite です/ます form", "casual plain speech"))
+    static let korean = TargetLanguage("ko", "Korean", "韩语", forms: ("polite 존댓말", "casual 반말"))
+    static let chineseSimplified = TargetLanguage("zh-Hans", "Simplified Chinese", "简体中文")
+    static let chineseTraditional = TargetLanguage("zh-Hant", "Traditional Chinese", "繁体中文")
+
+    /// The built-in languages, in menu order.
+    static let allCases: [TargetLanguage] = [
+        english, german, french, spanish, italian, portuguese, dutch, russian, japanese, korean,
+        chineseSimplified, chineseTraditional,
+    ]
+
+    static let typedPrefix = "other:"
+
+    init?(rawValue: String) {
+        if let known = Self.allCases.first(where: { $0.rawValue == rawValue }) {
+            self = known
+        } else if rawValue.hasPrefix(Self.typedPrefix) {
+            self.init(typed: String(rawValue.dropFirst(Self.typedPrefix.count)))
+        } else {
+            return nil
         }
     }
 
-    /// Its short Chinese name, as in "德语语气" or "译句子本-德语.pdf".
-    var name: String {
-        switch self {
-        case .english: return "英语"
-        case .german: return "德语"
-        case .french: return "法语"
-        case .spanish: return "西班牙语"
-        case .italian: return "意大利语"
-        case .portuguese: return "葡萄牙语"
-        case .dutch: return "荷兰语"
-        case .russian: return "俄语"
-        case .japanese: return "日语"
-        case .korean: return "韩语"
-        case .chineseSimplified: return "简体中文"
-        case .chineseTraditional: return "繁体中文"
+    /// A language typed in by name, in Chinese or English: 泰语, Vietnamese, 阿拉伯语, 粤语… Typing the name of a
+    /// built-in one, such as 德语 or French, gives the built-in one.
+    init?(typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 40, !name.contains(where: \.isNewline) else { return nil }
+        let match = { (candidate: String) in candidate.caseInsensitiveCompare(name) == .orderedSame }
+        if let known = Self.allCases.first(where: { [$0.name, $0.menuTitle, $0.englishName].contains(where: match) }) {
+            self = known
+        } else {
+            self.init(Self.typedPrefix + name, name, name)
         }
     }
 
+    var isTyped: Bool { rawValue.hasPrefix(Self.typedPrefix) }
     var isChinese: Bool { self == .chineseSimplified || self == .chineseTraditional }
-
-    /// The formal and the informal way to address someone, in languages that have both.
-    var addressForms: (formal: String, informal: String)? {
-        switch self {
-        case .german: return ("Sie", "du")
-        case .french: return ("vous", "tu")
-        case .spanish: return ("usted", "tú")
-        case .italian: return ("Lei", "tu")
-        case .portuguese: return ("o senhor / a senhora", "você")
-        case .dutch: return ("u", "je")
-        case .russian: return ("вы", "ты")
-        case .japanese: return ("the polite です/ます form", "casual plain speech")
-        case .korean: return ("polite 존댓말", "casual 반말")
-        default: return nil
-        }
-    }
-}
-
-extension TargetLanguage: MenuChoice {
     var menuTitle: String { self == .portuguese ? "葡萄牙语（巴西）" : name }
+
+    static func == (a: TargetLanguage, b: TargetLanguage) -> Bool { a.rawValue == b.rawValue }
+    func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 }
 
 /// A setting picked from a menu and stored in UserDefaults under its raw value.
@@ -157,18 +162,6 @@ enum EnglishChatStyle: String, MenuChoice {
     }
 }
 
-enum Model: String, MenuChoice {
-    case opus = "claude-opus-5-5"
-    case haiku = "claude-haiku-5-5"
-
-    var menuTitle: String {
-        switch self {
-        case .opus: return "Opus 5.5（质量优先）"
-        case .haiku: return "Haiku 5.5（更快、更便宜）"
-        }
-    }
-}
-
 struct TranslatorError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -188,8 +181,7 @@ enum Translator {
         tone: Tone,
         germanStyle: GermanChatStyle,
         englishStyle: EnglishChatStyle,
-        model: Model,
-        apiKey: String
+        endpoint: Endpoint
     ) async throws -> String {
         let style = styleInstruction(language, tone: tone, germanStyle: germanStyle, englishStyle: englishStyle)
         let system = tone == .chat ? chatPrompt(language, style: style) : translationPrompt(language, style: style)
@@ -197,9 +189,8 @@ enum Translator {
             system: system,
             user: "<text>\n\(text)\n</text>",
             effort: tone.effort,
-            format: nil,
-            model: model,
-            apiKey: apiKey
+            schema: nil,
+            endpoint: endpoint
         )
         return language == .german && tone == .chat ? tidyGermanChat(result) : result
     }
@@ -219,8 +210,7 @@ enum Translator {
         tone: Tone,
         germanStyle: GermanChatStyle,
         englishStyle: EnglishChatStyle,
-        model: Model,
-        apiKey: String,
+        endpoint: Endpoint,
         previous: String? = nil
     ) async throws -> ReplyDraft {
         let style = styleInstruction(language, tone: tone, germanStyle: germanStyle, englishStyle: englishStyle)
@@ -242,11 +232,10 @@ enum Translator {
             system: replyPrompt(language, style: style),
             user: user,
             effort: "medium",
-            format: ["type": "json_schema", "schema": schema],
-            model: model,
-            apiKey: apiKey
+            schema: schema,
+            endpoint: endpoint
         )
-        guard let json = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+        guard let json = jsonObject(in: text),
               var reply = (json["reply"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty
         else { throw TranslatorError(message: "模型返回的回复格式不对") }
         if language == .german && tone == .chat { reply = tidyGermanChat(reply) }
@@ -259,31 +248,47 @@ enum Translator {
 
     // MARK: - Request
 
+    /// Sends one request and returns the model's text. `schema` asks for a JSON object of that shape instead of text.
     private static func send(
         system: String,
         user: String,
         effort: String,
-        format: [String: Any]?,
-        model: Model,
-        apiKey: String
+        schema: [String: Any]?,
+        endpoint: Endpoint
+    ) async throws -> String {
+        switch endpoint.provider {
+        case .anthropic:
+            return try await sendToClaude(system: system, user: user, effort: effort, schema: schema, endpoint: endpoint)
+        case .openai, .custom:
+            return try await sendChatCompletion(system: system, user: user, effort: effort, schema: schema, endpoint: endpoint)
+        }
+    }
+
+    /// Claude's Messages API.
+    private static func sendToClaude(
+        system: String,
+        user: String,
+        effort: String,
+        schema: [String: Any]?,
+        endpoint: Endpoint
     ) async throws -> String {
         var outputConfig: [String: Any] = ["effort": effort]
-        if let format { outputConfig["format"] = format }
+        if let schema { outputConfig["format"] = ["type": "json_schema", "schema": schema] }
         var body: [String: Any] = [
-            "model": model.rawValue,
+            "model": endpoint.model,
             "max_tokens": 16000,
             "system": system,
             "output_config": outputConfig,
             "messages": [["role": "user", "content": user]],
         ]
 
-        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+        var request = URLRequest(url: endpoint.url)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(endpoint.apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        if model == .opus {
+        if endpoint.model == Model.opus.rawValue {
             // If a safety classifier declines, the API reruns the request on a fallback model in the same call.
             request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
             body["fallbacks"] = "default"
@@ -293,15 +298,7 @@ enum Translator {
         let (data, response) = try await URLSession.shared.data(for: request)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-
-        guard status == 200 else {
-            let detail = (json["error"] as? [String: Any])?["message"] as? String ?? "无详细信息"
-            switch status {
-            case 401: throw TranslatorError(message: "API Key 无效（401）：\(detail)")
-            case 429: throw TranslatorError(message: "请求太频繁或额度用完（429）：\(detail)")
-            default: throw TranslatorError(message: "Claude API 返回 \(status)：\(detail)")
-            }
-        }
+        guard status == 200 else { throw httpError(status, json: json, data: data, service: "Claude API") }
 
         let stopReason = json["stop_reason"] as? String ?? ""
         if stopReason == "refusal" { throw TranslatorError(message: "这段内容被模型拒绝处理") }
@@ -315,6 +312,103 @@ enum Translator {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !result.isEmpty else { throw TranslatorError(message: "模型没有返回内容") }
         return result
+    }
+
+    /// The Chat Completions format that OpenAI and most other services speak.
+    private static func sendChatCompletion(
+        system: String,
+        user: String,
+        effort: String,
+        schema: [String: Any]?,
+        endpoint: Endpoint
+    ) async throws -> String {
+        let isOpenAI = endpoint.provider == .openai
+        var system = system
+        if let schema, !isOpenAI {
+            // Not every service enforces a schema, so ask for the JSON in words and read the answer leniently.
+            let keys = (schema["required"] as? [String] ?? []).joined(separator: ", ")
+            system += "\n\nReply with a single JSON object whose keys are \(keys), all strings. No code fence and no other text."
+        }
+        var body: [String: Any] = [
+            "model": endpoint.model,
+            // OpenAI's current models take instructions as a developer message; other services know the system role.
+            "messages": [
+                ["role": isOpenAI ? "developer" : "system", "content": system],
+                ["role": "user", "content": user],
+            ],
+        ]
+        if isOpenAI {
+            // Other services may not know these parameters, so they only go to OpenAI.
+            body["reasoning_effort"] = effort
+            if let schema {
+                body["response_format"] = [
+                    "type": "json_schema",
+                    "json_schema": ["name": "reply", "strict": true, "schema": schema],
+                ]
+            }
+        }
+
+        var request = URLRequest(url: endpoint.url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 90
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // A local model such as Ollama needs no key.
+        if !endpoint.apiKey.isEmpty { request.setValue("Bearer \(endpoint.apiKey)", forHTTPHeaderField: "Authorization") }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            throw httpError(status, json: json, data: data, service: isOpenAI ? "OpenAI API" : "模型接口")
+        }
+
+        let choice = (json["choices"] as? [[String: Any]])?.first ?? [:]
+        let message = choice["message"] as? [String: Any] ?? [:]
+        if let refusal = message["refusal"] as? String, !refusal.isEmpty {
+            throw TranslatorError(message: "这段内容被模型拒绝处理")
+        }
+        switch choice["finish_reason"] as? String {
+        case "length": throw TranslatorError(message: "文本太长，结果被截断，请分段处理")
+        case "content_filter": throw TranslatorError(message: "这段内容被模型拒绝处理")
+        default: break
+        }
+
+        // Content is usually a string; some services send a list of text parts.
+        var result: String
+        if let text = message["content"] as? String {
+            result = text
+        } else if let parts = message["content"] as? [[String: Any]] {
+            result = parts.compactMap { $0["text"] as? String }.joined()
+        } else {
+            result = ""
+        }
+        // Reasoning models served locally often put their thinking in <think> tags before the answer.
+        result = result.replacingOccurrences(of: #"(?s)^\s*<think>.*?</think>"#, with: "", options: .regularExpression)
+        result = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.isEmpty else { throw TranslatorError(message: "模型没有返回内容") }
+        return result
+    }
+
+    private static func httpError(_ status: Int, json: [String: Any], data: Data, service: String) -> TranslatorError {
+        let error = json["error"]
+        let detail = (error as? [String: Any])?["message"] as? String
+            ?? error as? String
+            ?? String(decoding: data.prefix(200), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = detail.isEmpty ? "无详细信息" : detail
+        switch status {
+        case 401: return TranslatorError(message: "API Key 无效（401）：\(shown)")
+        case 404: return TranslatorError(message: "接口地址或模型名不对（404）：\(shown)")
+        case 429: return TranslatorError(message: "请求太频繁或额度用完（429）：\(shown)")
+        default: return TranslatorError(message: "\(service) 返回 \(status)：\(shown)")
+        }
+    }
+
+    /// The JSON object in a model's answer, also when it came wrapped in a code fence or a sentence.
+    static func jsonObject(in text: String) -> [String: Any]? {
+        if let json = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] { return json }
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else { return nil }
+        return (try? JSONSerialization.jsonObject(with: Data(text[start...end].utf8))) as? [String: Any]
     }
 
     // MARK: - Prompts
@@ -331,11 +425,14 @@ enum Translator {
             var style = "Write the way a fluent native speaker would in a chat message or email."
             if let forms {
                 style += " Keep the formality of the source: use \(forms.formal) where the source uses 您 or is clearly formal, otherwise \(forms.informal)."
+            } else if language.isTyped {
+                style += " If the language has a formal and an informal way to address someone, keep the formality of the source: formal where the source uses 您 or is clearly formal, otherwise informal."
             }
             return style
         case .formal:
             var style = "Use a professional business register suitable for clients and partners."
             if let forms { style += " Use \(forms.formal)." }
+            else if language.isTyped { style += " Use the formal way to address someone, if the language has one." }
             return style
         case .simple:
             return "Use short sentences and common everyday words so a non-native reader understands it easily. Avoid idioms."
@@ -348,6 +445,7 @@ enum Translator {
             default:
                 var style = "Casual \(language.englishName) the way people in their 20s and 30s text friends: spoken forms, the everyday slang and chat abbreviations locals use right now, and their emoji habits. Keep it believable, not a parody."
                 if let forms { style += " Use \(forms.informal), as between friends." }
+                else if language.isTyped { style += " Use the informal way to address someone, as between friends, if the language has one." }
                 return style
             }
         }

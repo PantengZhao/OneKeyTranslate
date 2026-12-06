@@ -1,6 +1,6 @@
 import Foundation
 
-/// The user's own sentences next to how they came out in German or English, so they can review what they
+/// The user's own sentences next to how they came out in another language, so they can review what they
 /// actually wanted to say. Off until turned on in the menu. The record stays on this Mac, one JSON object per line
 /// in ~/Library/Application Support/OneKeyTranslate/sentence-book.jsonl; after each new sentence a PDF per language
 /// is rewritten into the iCloud Drive folder 译句子本, so it can be read on the phone or printed.
@@ -13,9 +13,16 @@ enum SentenceBook {
         let result: String
     }
 
-    /// Code and name of every language a sentence can be kept for (translating into Chinese is never kept).
-    static var languages: [(String, String)] {
-        TargetLanguage.allCases.filter { !$0.isChinese }.map { ($0.rawValue, $0.name) }
+    /// Code and name of every language a sentence can be kept for (translating into Chinese is never kept): the
+    /// built-in ones, then each typed-in language that has sentences in `folder`.
+    static func languages(in folder: URL = defaultFolder) -> [(String, String)] {
+        var languages = TargetLanguage.allCases.filter { !$0.isChinese }
+        for entry in entries(in: folder) {
+            if let language = TargetLanguage(rawValue: entry.language), !language.isChinese, !languages.contains(language) {
+                languages.append(language)
+            }
+        }
+        return languages.map { ($0.rawValue, $0.name) }
     }
 
     private static let enabledKey = "sentenceBookEnabled"
@@ -44,8 +51,10 @@ enum SentenceBook {
     }
 
     static func pdf(_ language: String, in folder: URL = defaultPDFFolder) -> URL {
-        let name = languages.first { $0.0 == language }?.1 ?? language
-        return folder.appendingPathComponent("译句子本-\(name).pdf")
+        let name = TargetLanguage(rawValue: language)?.name ?? language
+        // A typed-in name ends up in the file name, so keep path separators out of it.
+        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        return folder.appendingPathComponent("译句子本-\(safe).pdf")
     }
 
     static func code(_ language: TargetLanguage) -> String {
@@ -94,10 +103,10 @@ enum SentenceBook {
 
     /// Rewrites the PDF of each given language that has sentences and returns the files written.
     @discardableResult
-    static func refreshPDFs(_ codes: [String] = languages.map(\.0), from folder: URL = defaultFolder,
+    static func refreshPDFs(_ codes: [String]? = nil, from folder: URL = defaultFolder,
                             to pdfFolder: URL = defaultPDFFolder) throws -> [URL] {
         var written: [URL] = []
-        for (code, name) in languages where codes.contains(code) {
+        for (code, name) in languages(in: folder) where codes?.contains(code) ?? true {
             let entries = latest(code, in: folder)
             guard !entries.isEmpty else { continue }
             try FileManager.default.createDirectory(at: pdfFolder, withIntermediateDirectories: true)
@@ -120,7 +129,7 @@ enum SentenceBook {
 
     /// Deletes the record and the PDFs made from it.
     static func clear(in folder: URL = defaultFolder, pdfFolder: URL = defaultPDFFolder) throws {
-        let urls = [file(in: folder)] + languages.map { pdf($0.0, in: pdfFolder) }
+        let urls = [file(in: folder)] + languages(in: folder).map { pdf($0.0, in: pdfFolder) }
         for url in urls where FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }

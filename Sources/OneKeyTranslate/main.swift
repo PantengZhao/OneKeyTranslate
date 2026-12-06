@@ -102,15 +102,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             TextBridge.requestAccessibility()
             return
         }
-        guard let apiKey = Keychain.loadAPIKey() else {
-            fail("还没有设置 API Key")
-            promptForAPIKey()
-            return
-        }
+        guard let endpoint = readyEndpoint() else { return }
         busy = true
         lastError = nil
         statusItem.button?.title = "译…"
-        let model = self.model, tone = self.tone(for: language), germanStyle = self.germanStyle, englishStyle = self.englishStyle
+        let tone = self.tone(for: language), germanStyle = self.germanStyle, englishStyle = self.englishStyle
         ReplyPanel.shared.close()
         Task {
             var bookError: String?
@@ -120,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let translated = try await Translator.translate(
                         captured.text, to: language, tone: tone,
                         germanStyle: germanStyle, englishStyle: englishStyle,
-                        model: model, apiKey: apiKey
+                        endpoint: endpoint
                     )
                     if SentenceBook.isEnabled {
                         // Before pasting, so a sentence still counts when the paste falls back to the pasteboard.
@@ -140,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let draft = try await Translator.draftReply(
                         to: captured.text, in: language, tone: tone,
                         germanStyle: germanStyle, englishStyle: englishStyle,
-                        model: model, apiKey: apiKey, previous: previous
+                        endpoint: endpoint, previous: previous
                     )
                     lastReplySource = captured.text
                     lastReply = draft.reply
@@ -153,6 +149,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 fail(error.localizedDescription)
             }
             busy = false
+        }
+    }
+
+    /// The model picked in the menu with what it needs, or nil after asking for what's missing.
+    private func readyEndpoint() -> Endpoint? {
+        let model = self.model
+        switch model.provider {
+        case .anthropic, .openai:
+            guard let key = Keychain.loadAPIKey(for: model.provider) else {
+                fail("还没有设置 \(model.provider.name) API Key")
+                promptForAPIKey(for: model.provider)
+                return nil
+            }
+            return Endpoint.builtIn(model, apiKey: key)
+        case .custom:
+            guard let saved = CustomModel.saved,
+                  let endpoint = Endpoint.custom(saved, apiKey: Keychain.loadAPIKey(for: .custom) ?? "")
+            else {
+                fail("还没有设置其他模型的接口地址和模型名")
+                promptForCustomModel()
+                return nil
+            }
+            return endpoint
         }
     }
 
@@ -182,19 +201,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         for shortcut in shortcuts {
-            let current = language(for: shortcut)
-            menu.addItem(submenuItem("\(shortcut.label) 翻成：\(current.menuTitle)", choiceMenu(shortcut.settingKey, current: current)))
+            menu.addItem(submenuItem("\(shortcut.label) 翻成：\(language(for: shortcut).menuTitle)", languageMenu(for: shortcut)))
         }
         // One tone setting per language in use (once, if both shortcuts use the same one).
         var shown = Set<TargetLanguage>()
         for shortcut in shortcuts where shown.insert(language(for: shortcut)).inserted {
             menu.addItem(toneItem(for: language(for: shortcut)))
         }
-        menu.addItem(submenuItem("模型", choiceMenu("model", current: model)))
+        menu.addItem(modelItem())
         menu.addItem(sentenceBookItem())
         menu.addItem(.separator())
 
-        menu.addItem(action(Keychain.loadAPIKey() == nil ? "设置 API Key…（未设置）" : "更换 API Key…", #selector(promptForAPIKey)))
+        let provider = model.provider
+        if provider == .custom {
+            menu.addItem(action("设置其他模型（接口地址、模型名、Key）…", #selector(promptForCustomModel)))
+        } else {
+            let hasKey = Keychain.loadAPIKey(for: provider) != nil
+            menu.addItem(action(hasKey ? "更换 \(provider.name) API Key…" : "设置 \(provider.name) API Key…（未设置）",
+                                #selector(promptForCurrentAPIKey)))
+        }
         if TextBridge.hasAccessibility {
             menu.addItem(disabled("辅助功能权限：已开启"))
         } else {
@@ -239,6 +264,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             break
         }
         return submenuItem(title, menu)
+    }
+
+    /// The built-in languages, the ones typed in lately, and 其他语言… to type another.
+    private func languageMenu(for shortcut: Shortcut) -> NSMenu {
+        let current = language(for: shortcut)
+        let menu = choiceMenu(shortcut.settingKey, current: current)
+        var typed = recentTypedLanguages
+        if current.isTyped, !typed.contains(current) { typed.insert(current, at: 0) }
+        menu.addItem(.separator())
+        for language in typed {
+            let item = action(language.menuTitle, #selector(pickChoice(_:)))
+            item.representedObject = [shortcut.settingKey, language.rawValue]
+            item.state = language == current ? .on : .off
+            menu.addItem(item)
+        }
+        let other = action("其他语言…", #selector(promptForTypedLanguage(_:)))
+        other.representedObject = shortcut.settingKey
+        menu.addItem(other)
+        return menu
+    }
+
+    private static let recentTypedKey = "recentTypedLanguages"
+
+    /// Languages typed in under 其他语言…, newest first, so switching back to one doesn't mean typing it again.
+    private var recentTypedLanguages: [TargetLanguage] {
+        (UserDefaults.standard.stringArray(forKey: Self.recentTypedKey) ?? []).compactMap(TargetLanguage.init(rawValue:))
+    }
+
+    @objc private func promptForTypedLanguage(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        let alert = NSAlert()
+        alert.messageText = "翻成哪种语言？"
+        alert.informativeText = "写语言的名字就行，中文或英文都可以，比如：泰语、越南语、印尼语、阿拉伯语、土耳其语、波兰语、粤语。"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "泰语"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let language = TargetLanguage(typed: field.stringValue) else {
+            fail("语言名太长，或者有换行")
+            return
+        }
+        UserDefaults.standard.set(language.rawValue, forKey: key)
+        if language.isTyped {
+            let recent = [language] + recentTypedLanguages.filter { $0 != language }
+            UserDefaults.standard.set(recent.prefix(5).map(\.rawValue), forKey: Self.recentTypedKey)
+        }
+    }
+
+    /// "模型：Claude Opus 5.5" with the tested models first and then any other model.
+    private func modelItem() -> NSMenuItem {
+        let current = model
+        let menu = NSMenu()
+        for option in Model.allCases {
+            if option == .astra || option == .custom { menu.addItem(.separator()) }
+            var title = option.menuTitle
+            if option == .custom, let saved = CustomModel.saved { title = "其他模型：\(saved.model)" }
+            let item = action(title, #selector(pickModel(_:)))
+            item.representedObject = option.rawValue
+            item.state = option == current ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(action("设置其他模型（接口地址、模型名、Key）…", #selector(promptForCustomModel)))
+        return submenuItem("模型：\(current.shortTitle)", menu)
+    }
+
+    /// Switches the model, then asks right away for whatever it still needs.
+    @objc private func pickModel(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let picked = Model(rawValue: raw) else { return }
+        if picked == .custom, CustomModel.saved == nil {
+            promptForCustomModel()
+            return
+        }
+        UserDefaults.standard.set(picked.rawValue, forKey: "model")
+        if picked.provider != .custom, Keychain.loadAPIKey(for: picked.provider) == nil {
+            promptForAPIKey(for: picked.provider)
+        }
     }
 
     private func disabled(_ title: String) -> NSMenuItem {
@@ -288,7 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabled("    每记一句就更新 iCloud 云盘「译句子本」里的 PDF"))
         menu.addItem(disabled("    手机：文件 App → iCloud 云盘 → 译句子本"))
         menu.addItem(.separator())
-        for (code, name) in SentenceBook.languages {
+        for (code, name) in SentenceBook.languages() {
             let sentences = SentenceBook.latest(code).count
             guard sentences > 0 else { continue }
             let open = action("打开\(name) PDF（\(sentences) 句）", #selector(openSentenceBookPDF(_:)))
@@ -341,12 +447,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func promptForAPIKey() {
+    @objc private func promptForCurrentAPIKey() {
+        promptForAPIKey(for: model.provider)
+    }
+
+    private func promptForAPIKey(for provider: Provider) {
         let alert = NSAlert()
-        alert.messageText = "Claude API Key"
-        alert.informativeText = "在 platform.claude.com → API Keys 创建后粘贴到这里。只保存在本机钥匙串里。"
+        alert.messageText = "\(provider.name) API Key"
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = "sk-ant-…"
+        switch provider {
+        case .openai:
+            alert.informativeText = "在 platform.openai.com → API keys 创建后粘贴到这里。只保存在本机钥匙串里。"
+            field.placeholderString = "sk-…"
+        default:
+            alert.informativeText = "在 platform.claude.com → API Keys 创建后粘贴到这里。只保存在本机钥匙串里。"
+            field.placeholderString = "sk-ant-…"
+        }
         alert.accessoryView = field
         alert.addButton(withTitle: "保存")
         alert.addButton(withTitle: "取消")
@@ -355,12 +471,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
-        if Keychain.saveAPIKey(key) {
+        if Keychain.saveAPIKey(key, for: provider) {
             lastError = nil
             statusItem.button?.title = "译"
         } else {
             fail("API Key 没能写入钥匙串")
         }
+    }
+
+    /// Address, model name and key of any OpenAI-compatible service. Saving it also switches to it.
+    @objc private func promptForCustomModel() {
+        let alert = NSAlert()
+        alert.messageText = "其他模型（OpenAI 兼容接口）"
+        alert.informativeText = """
+            Gemini、DeepSeek、通义千问、Kimi、OpenRouter 和本机的 Ollama 等都提供这种接口，地址见各家文档。\
+            建议选和 Claude Opus 5.5、GPT-6.2 同一档的模型，小模型翻出来不够地道。Key 只保存在本机钥匙串里。
+            """
+        let saved = CustomModel.saved
+        let hasKey = Keychain.loadAPIKey(for: .custom) != nil
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 92))
+        func row(_ label: String, _ field: NSTextField, y: CGFloat, placeholder: String, value: String) {
+            let text = NSTextField(labelWithString: label)
+            text.frame = NSRect(x: 0, y: y + 3, width: 70, height: 18)
+            text.alignment = .right
+            field.frame = NSRect(x: 76, y: y, width: 324, height: 24)
+            field.placeholderString = placeholder
+            field.stringValue = value
+            view.addSubview(text)
+            view.addSubview(field)
+        }
+        let urlField = NSTextField(), modelField = NSTextField(), keyField = NSSecureTextField()
+        row("接口地址", urlField, y: 68, placeholder: "https://api.deepseek.com", value: saved?.baseURL ?? "")
+        row("模型名", modelField, y: 34, placeholder: "deepseek-chat", value: saved?.model ?? "")
+        row("API Key", keyField, y: 0, placeholder: hasKey ? "已保存，留空不改" : "本机模型可以留空", value: "")
+        urlField.nextKeyView = modelField
+        modelField.nextKeyView = keyField
+        keyField.nextKeyView = urlField
+        alert.accessoryView = view
+        alert.addButton(withTitle: "保存并使用")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = urlField
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let custom = CustomModel(baseURL: urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 model: modelField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard Endpoint.chatCompletionsURL(custom.baseURL) != nil else {
+            fail("接口地址要以 https:// 或 http:// 开头")
+            return
+        }
+        guard !custom.model.isEmpty else {
+            fail("没有填模型名")
+            return
+        }
+        let key = keyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty, !Keychain.saveAPIKey(key, for: .custom) {
+            fail("API Key 没能写入钥匙串")
+            return
+        }
+        custom.save()
+        UserDefaults.standard.set(Model.custom.rawValue, forKey: "model")
+        lastError = nil
+        statusItem.button?.title = "译"
     }
 
     @objc private func openAccessibilitySettings() {
@@ -388,22 +560,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-// `--translate <language code> [tone] [chat style] <text>` runs one translation with the saved key and prints it, and
-// `--reply <language code> [tone] [chat style] <message>` drafts a reply to a message; both print the time taken on stderr
-// and are used to check the API path. Example: --reply de chat franconian 周六一起烧烤吗？
+// `--translate <language> [tone] [chat style] <text>` runs one translation and prints it, and
+// `--reply <language> [tone] [chat style] <message>` drafts a reply to a message; both print the model and the time taken
+// on stderr and are used to check the API path. The language is a code (de, fr, …) or other:<name> for any other one.
+// They use the model picked in the menu and its saved key. Settings put before the command apply to this run only and
+// are not saved, e.g. `-model gpt-6.2-sol --translate fr chat 文本`; ONEKEYTRANSLATE_API_KEY, when set, is used instead
+// of the saved key. Example: --reply de chat franconian 周六一起烧烤吗？
 let arguments = CommandLine.arguments
-if arguments.count >= 4, arguments[1] == "--translate" || arguments[1] == "--reply" {
-    guard let key = Keychain.loadAPIKey() else {
-        FileHandle.standardError.write(Data("no API key saved yet\n".utf8))
-        exit(2)
-    }
-    let replying = arguments[1] == "--reply"
-    guard let language = TargetLanguage(rawValue: arguments[2]) else {
+if let command = arguments.firstIndex(where: { $0 == "--translate" || $0 == "--reply" }), arguments.count >= command + 3 {
+    let replying = arguments[command] == "--reply"
+    guard let language = TargetLanguage(rawValue: arguments[command + 1]) else {
         let codes = TargetLanguage.allCases.map(\.rawValue).joined(separator: " ")
-        FileHandle.standardError.write(Data("unknown language \(arguments[2]); use one of: \(codes)\n".utf8))
+        FileHandle.standardError.write(Data(
+            "unknown language \(arguments[command + 1]); use one of: \(codes), or other:<name> for any other language\n".utf8))
         exit(2)
     }
-    var rest = Array(arguments[3...])
+    let model = Model(rawValue: UserDefaults.standard.string(forKey: "model") ?? "") ?? .opus
+    let key = ProcessInfo.processInfo.environment["ONEKEYTRANSLATE_API_KEY"] ?? Keychain.loadAPIKey(for: model.provider)
+    let endpoint: Endpoint?
+    switch model.provider {
+    case .anthropic, .openai:
+        endpoint = key.flatMap { Endpoint.builtIn(model, apiKey: $0) }
+    case .custom:
+        endpoint = CustomModel.saved.flatMap { Endpoint.custom($0, apiKey: key ?? "") }
+    }
+    guard let endpoint else {
+        let missing = model.provider == .custom
+            ? "the other model isn't set up yet (customBaseURL and customModel)"
+            : "no \(model.provider.name) API key saved yet"
+        FileHandle.standardError.write(Data("\(missing)\n".utf8))
+        exit(2)
+    }
+    var rest = Array(arguments[(command + 2)...])
     var tone = Tone.natural
     var germanStyle = GermanChatStyle.everyday
     var englishStyle = EnglishChatStyle.american
@@ -419,18 +607,18 @@ if arguments.count >= 4, arguments[1] == "--translate" || arguments[1] == "--rep
                 let draft = try await Translator.draftReply(
                     to: text, in: language, tone: tone,
                     germanStyle: germanStyle, englishStyle: englishStyle,
-                    model: .opus, apiKey: key
+                    endpoint: endpoint
                 )
                 print("对方说：\(draft.messageChinese)\n回复：\(draft.reply)\n意思：\(draft.replyChinese)")
             } else {
                 print(try await Translator.translate(
                     text, to: language, tone: tone,
                     germanStyle: germanStyle, englishStyle: englishStyle,
-                    model: .opus, apiKey: key
+                    endpoint: endpoint
                 ))
             }
             fflush(stdout)
-            FileHandle.standardError.write(Data(String(format: "(%.1fs)\n", Date().timeIntervalSince(started)).utf8))
+            FileHandle.standardError.write(Data(String(format: "(%@, %.1fs)\n", endpoint.model, Date().timeIntervalSince(started)).utf8))
         } catch {
             FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
         }
@@ -473,7 +661,7 @@ if arguments.count >= 3, arguments[1] == "--book-selftest" {
             if added { kept += 1 } else { skipped += 1 }
         }
         print("kept \(kept), skipped \(skipped), stored \(SentenceBook.entries(in: folder).count)")
-        for (code, _) in SentenceBook.languages { print("\(code): \(SentenceBook.latest(code, in: folder).count) after merging repeats") }
+        for (code, _) in SentenceBook.languages(in: folder) { print("\(code): \(SentenceBook.latest(code, in: folder).count) after merging repeats") }
         for url in try SentenceBook.refreshPDFs(from: folder, to: folder) { print("wrote", url.path) }
     } catch {
         FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
@@ -483,7 +671,7 @@ if arguments.count >= 3, arguments[1] == "--book-selftest" {
 }
 
 // `--menu-dump` prints the menu as indented text (✓ marks the picked options) and quits; settings can be tried out
-// without saving them by adding them as arguments, e.g. --menu-dump -shortcutELanguage fr -frTone chat.
+// without saving them by adding them as arguments, e.g. --menu-dump -shortcutELanguage fr -frTone chat -model gpt-6.2-sol.
 if arguments.count >= 2, arguments[1] == "--menu-dump" {
     MainActor.assumeIsolated {
         let menu = NSMenu()
