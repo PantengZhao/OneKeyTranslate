@@ -7,11 +7,11 @@
 <p align="center">
   在任何输入框里用中文打字（或语音输入），按一下快捷键，<br>
   它就变成德国人、英语母语者真的会发出去的那句话。<br>
-  法语、日语、西班牙语……任何语言也都能一键翻成德语或英语。
+  也能换成法语、日语、西班牙语、韩语等 12 种语言；原文用什么语言写都可以。
 </p>
 
 <p align="center">
-  macOS 菜单栏小工具 · 基于 Claude API · 德语 ⌃⌥D / 英语 ⌃⌥E
+  macOS 菜单栏小工具 · 基于 Claude API · 默认 ⌃⌥D 德语 / ⌃⌥E 英语
 </p>
 
 <p align="center">
@@ -21,6 +21,11 @@
   <a href="#使用方法">使用方法</a> ·
   <a href="#常见问题">常见问题</a>
 </p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="900" alt="演示：在输入框打中文按 ⌃⌥D 变成德语；选中对方消息起草回复；把快捷键换成法语，同一句话换成法语、日语、西班牙语、韩语">
+</p>
+<p align="center"><sub>演示动画，画面是示意图；里面的译文、回复和中文解释都是一键译的真实输出，原样照抄。</sub></p>
 
 ---
 
@@ -54,18 +59,23 @@
 ## 功能一览
 
 - **原地翻译**：只要输入框支持普通的复制粘贴，任何 app 里都能用。已经在微信、Discord 里日常使用，Mail、浏览器网页也可以。只选中一部分时，就只翻那一部分。
-- **任何语言都能当原文**：虽然是为中文设计的，但法语、日语、西班牙语、韩语等打进去，也会翻成德语或英语。目标语言目前只有德语和英语两种。
+- **12 种目标语言**：两个快捷键各自选一种，默认 ⌃⌥D 德语、⌃⌥E 英语，在菜单里随时换。可选：
+  - 欧洲语言：英语、德语、法语、西班牙语、意大利语、葡萄牙语（巴西）、荷兰语、俄语
+  - 亚洲语言：日语、韩语、简体中文、繁体中文
+- **原文用什么语言都行**：虽然是为中文设计的，打法语、日语、英语进去也能翻；把快捷键设成繁体中文，还能把简体一键转成繁体。
 - **起草回复**：选中别人发来的消息（输入框留空），给出中文意思和建议回复。对方用什么语言写都可以，看不懂的外语消息也能先看懂再回。对同一条消息再按一次，会换一条不同的回复。
-- **四种语气**，德语和英语各自单独设置：
+- **四种语气**，每种语言各自记住自己的设置：
   - 自然（跟随原文语气）
   - 正式商务
   - 简单易懂（短句、常用词）
   - 朋友聊天（地道口语、俚语）
-- **朋友聊天的口味**：
+- **朋友聊天的口味**（德语和英语专门调过）：
   - 德语：日常口语、带点南德/弗兰肯味、很潮的 Jugendsprache
   - 英语：美式、英式、国际通用（非母语者也秒懂）
+  - 其他语言：按当地年轻人发消息的习惯来写，朋友之间该用"你"就用"你"（法语 tu、西班牙语 tú、日语不用敬语、韩语用半语）
+- **自动分清您和你**：原文用了"您"或者语气明显正式，就用对方语言里的敬称，比如德语 Sie、法语 vous、日语敬语；「正式商务」语气一律用敬称。
 - **两个模型**可选：Claude Opus 5.5（质量优先，默认）、Claude Haiku 5.5（更快、更便宜）。
-- **句子本**（默认关）：记录从中文翻过去的句子，每次自动更新 iCloud 云盘里的 PDF。
+- **句子本**（默认关）：记录从中文翻过去的句子，每种语言一份 PDF，自动更新到 iCloud 云盘。
 - **常驻菜单栏**：没有窗口，也不占 Dock，开机自动打开（菜单里可以关）。
 
 ## 安装
@@ -156,7 +166,7 @@ open ~/Applications/OneKeyTranslate.app
 
 ## 使用方法
 
-两个快捷键：**⌃⌥D 翻成德语**，**⌃⌥E 翻成英语**（Control + Option + D / E）。按下后，菜单栏的「译」会变成「译…」，表示正在处理。
+两个快捷键：**⌃⌥D** 和 **⌃⌥E**（Control + Option + D / E），默认分别翻成德语和英语，可以在菜单里换成别的语言，见下面第 3 节。按下后，菜单栏的「译」会变成「译…」，表示正在处理。
 
 ### 1. 翻译输入框里的文字
 
@@ -168,7 +178,7 @@ open ~/Applications/OneKeyTranslate.app
 - **只翻一部分**：先选中那部分再按，没选中的内容不动。
 - **不满意**：按 ⌘Z 撤回，原来的中文就回来了。
 - **等结果时切到了别的 app**：译文不会贴错地方，会留在剪贴板里，需要时 ⌘V。
-- **原文已经是德语或英语**：只做轻微润色，可以用来"让这句更地道"。
+- **原文已经是目标语言**：只做轻微润色，可以用来"让这句更地道"。
 - **原文是别的语言**：直接翻。比如打一句法语按 ⌃⌥E，就变成英语；打一句西班牙语按 ⌃⌥D，就变成德语。
 
 ### 2. 起草回复
@@ -185,18 +195,27 @@ open ~/Applications/OneKeyTranslate.app
 
 > 如果对方问的事需要你本人做决定（时间、钱、答应什么），建议回复会保持友好但不替你拍板，具体细节你自己补上。
 
-### 3. 选语气和口味
+### 3. 换目标语言
 
-点菜单栏「译」→「德语语气」或「英语语气」，两种语言各自记住自己的设置。比如德语用「朋友聊天 · Jugend」跟朋友瞎聊，英语用「正式商务」给客户发邮件。
+点菜单栏「译」→「⌃⌥D 翻成：德语」或「⌃⌥E 翻成：英语」，在子菜单里选另一种语言，马上生效，不用重启。比如：
+- 跟法国同事聊天多，就把 ⌃⌥E 换成法语。
+- 跟台湾、香港的朋友聊天，把一个快捷键换成繁体中文，打简体，一按就变繁体。
+- 两个快捷键也可以设成同一种语言。
+
+菜单最上面一行会显示两个快捷键现在各对应哪种语言。
+
+### 4. 选语气和口味
+
+快捷键当前用到的语言，会在菜单里各有一项「X语气」，比如「德语语气」「法语语气」。每种语言各自记住自己的语气，比如德语用「朋友聊天 · Jugend」跟朋友瞎聊，英语用「正式商务」给客户发邮件。
 
 | 语气 | 适合 |
 |---|---|
 | 自然（跟随原文语气） | 大多数场景。原文正式就正式，原文随意就随意 |
-| 正式商务 | 给客户、合作方、Behörde（政府部门）、房东发消息，德语一律用 Sie |
-| 简单易懂 | 对方德语或英语不是母语，用短句和常用词 |
+| 正式商务 | 给客户、合作方、Behörde（政府部门）、房东发消息，一律用敬称（德语 Sie、法语 vous、日语敬语） |
+| 简单易懂 | 对方不是母语者，用短句和常用词 |
 | 朋友聊天 | 跟朋友、同学、队友聊天。会按母语者的说法重新表达，而不是逐句翻译 |
 
-「朋友聊天」还能选口味，在各自语气菜单的「朋友聊天的口味」里：
+德语和英语的「朋友聊天」还能选口味，在各自语气菜单的「朋友聊天的口味」里；其他语言的朋友聊天用通用的当地口语，没有口味可选：
 
 | 德语 | 效果 |
 |---|---|
@@ -210,18 +229,21 @@ open ~/Applications/OneKeyTranslate.app
 | 英式 | *mate, cheers, knackered, reckon*，英式拼写 |
 | 国际通用 | 简单随意的英语，母语是葡萄牙语、韩语的队友也能秒懂 |
 
-### 4. 句子本（可选）
+### 5. 句子本（可选）
 
-想顺便学德语，可以打开句子本：菜单「译」→「句子本」→ 勾选「记录我翻译的句子」。
+想顺便学外语，可以打开句子本：菜单「译」→「句子本」→ 勾选「记录我翻译的句子」。
 
-- 只记从**中文**翻过去的输入框翻译。起草的回复不记，对已经是德语的文本再按一次也不记。
-- 每记一句，就更新 iCloud 云盘里的 PDF，德语和英语各一份：`iCloud 云盘 / 译句子本 / 译句子本-德语.pdf`。
+- 只记从**中文**翻过去的输入框翻译。下面这些都不记：
+  - 起草的回复
+  - 对已经翻好的文本再按一次
+  - 翻成中文（比如简体转繁体）
+- 每记一句，就更新 iCloud 云盘里那种语言的 PDF，每种语言一份，比如 `iCloud 云盘 / 译句子本 / 译句子本-德语.pdf`、`译句子本-法语.pdf`。
 - 手机上打开「文件」App → iCloud 云盘 → 译句子本，就能看。
 - PDF 排版：
   - A4 纸，最新的日期排在前面。
   - 中文小字在上，译文大字在下，一句话不会被拆到两页。
   - 同一句翻过几次，只留最新的版本。
-- 打印出来，遮住德语，看着中文先自己说一遍，这就是复习。
+- 打印出来，遮住外语，看着中文先自己说一遍，这就是复习。
 - 菜单里能直接打开 PDF、在 Finder 中显示文件夹，或者清空句子本。
 
 ## 隐私
@@ -268,16 +290,14 @@ defaults write com.panteng.onekeytranslate "NSStatusItem Preferred Position Item
 - 日常聊天用 Haiku 更省钱。
 - 价格见 [claude.com/pricing](https://claude.com/pricing)。在控制台设置每月上限最稳妥。
 
-**能翻别的语言吗？**
-- **原文**可以是任何语言，下面几种都实测过：
-  - 法语 → 英语
-  - 日语 → 英语
-  - 西班牙语 → 德语
-  - 选中一条韩语消息，起草英语回复
-- **译文**目前只有德语（⌃⌥D）和英语（⌃⌥E）两个快捷键。
-- 句子本只记录从中文翻过去的句子，用别的语言输入不会记进去。
-- 想加更多目标语言（比如法语、日语）：
-  - 要改 `Translator.swift` 里的 `TargetLanguage` 和 `main.swift` 里的快捷键注册，欢迎 PR。
+**支持哪些语言？**
+- **译文**有 12 种：英语、德语、法语、西班牙语、意大利语、葡萄牙语（巴西）、荷兰语、俄语、日语、韩语、简体中文、繁体中文。两个快捷键各选一种。
+- **原文**可以是任何语言。发布前实测过这些：
+  - 中文翻成德语、法语、西班牙语、日语、韩语、葡萄牙语、繁体中文
+  - 法语、日语翻成英语，西班牙语翻成德语
+  - 选中韩语、英语消息，起草回复
+- 想同时用三种以上语言：目前只有两个快捷键，用到第三种时在菜单里切换一下。
+- 想加一种不在列表里的语言：在 `Translator.swift` 的 `TargetLanguage` 里加一项（代码、英文名、中文名，有敬称的话写上敬称），欢迎 PR。
 
 **怎么卸载？**
 - 先在菜单里取消「开机时自动打开」，然后退出。
@@ -303,26 +323,31 @@ defaults write com.panteng.onekeytranslate "NSStatusItem Preferred Position Item
 | `Keychain.swift` | API Key 存取 |
 | `LoginItem.swift` | 开机自动打开（SMAppService） |
 | `make-icon.swift` | 画 app 图标，生成 `Resources/AppIcon.icns` |
+| `docs/make-demo.swift` | 画 README 里的演示动画 `docs/demo.gif` |
 
 不动界面就能测试的命令行参数（用钥匙串里已保存的 Key）：
 
 ```bash
 APP=~/Applications/OneKeyTranslate.app/Contents/MacOS/OneKeyTranslate
 $APP --translate de chat youth 下班后要不要去喝一杯？        # 翻译一句，耗时打印在 stderr
+$APP --translate fr natural 明天的会我可能晚到十分钟           # 任何一种目标语言
 $APP --reply de chat franconian "Hast du heute Abend Zeit?"   # 起草回复
+$APP --menu-dump -shortcutELanguage ja                        # 把菜单打印成文字；后面的设置只在这次生效，不保存
 $APP --panel-demo /tmp/panel.png                              # 把回复弹窗渲染成图片
 $APP --book-selftest /tmp/book-test                           # 用示例数据生成句子本 PDF，不碰真实数据
 $APP --login-item                                             # 查看开机自动打开的状态
 ```
 
+- 语言代码：`en de fr es it pt nl ru ja ko zh-Hans zh-Hant`
 - 语气：`natural | formal | simple | chat`
 - 口味：`everyday | franconian | youth | american | british | international`
 
 ## English summary
 
-**OneKeyTranslate (一键译)** is a macOS menu bar app for Chinese speakers who chat in German or English.
+**OneKeyTranslate (一键译)** is a macOS menu bar app for Chinese speakers who chat in other languages.
 
-- **Translate in place**: type or dictate Chinese in any text field, press ⌃⌥D (German) or ⌃⌥E (English), and the text is replaced by what a native speaker would actually send. Text in any other language, such as French, Japanese or Spanish, works as well.
+- **Translate in place**: type or dictate Chinese in any text field, press ⌃⌥D (German by default) or ⌃⌥E (English by default), and the text is replaced by what a native speaker would actually send. Text in any other language works as well.
+- **12 target languages**: English, German, French, Spanish, Italian, Portuguese (Brazil), Dutch, Russian, Japanese, Korean, and Simplified and Traditional Chinese. Each shortcut gets its own language in the menu.
 - **Chat tone**: re-says the message the way locals text, with slang, particles and emoji, instead of translating word for word.
 - **Reply drafting**: select a message someone sent you and press the same shortcut. You get a Chinese explanation of the message and a suggested reply, already copied.
 - **Sentence book** (optional): collects your sentences as a printable PDF in iCloud Drive.

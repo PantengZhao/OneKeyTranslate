@@ -7,13 +7,16 @@ import Foundation
 enum SentenceBook {
     struct Entry: Codable {
         let time: Date
-        let language: String // "de" or "en"
+        let language: String // TargetLanguage code, such as "de" or "fr"
         let tone: String     // e.g. "chat/youth", "natural"
         let source: String
         let result: String
     }
 
-    static let languages = [("de", "德语"), ("en", "英语")]
+    /// Code and name of every language a sentence can be kept for (translating into Chinese is never kept).
+    static var languages: [(String, String)] {
+        TargetLanguage.allCases.filter { !$0.isChinese }.map { ($0.rawValue, $0.name) }
+    }
 
     private static let enabledKey = "sentenceBookEnabled"
     private static let fileName = "sentence-book.jsonl"
@@ -46,17 +49,18 @@ enum SentenceBook {
     }
 
     static func code(_ language: TargetLanguage) -> String {
-        language == .german ? "de" : "en"
+        language.rawValue
     }
 
-    /// Keeps a translation that started from Chinese. Running it again on text that is already German or English
-    /// (pressing the hotkey twice) would only add noise, so that is skipped. Returns whether it was kept.
+    /// Keeps a translation that started from Chinese. Running it again on text that is already translated
+    /// (pressing the hotkey twice) would only add noise, so that is skipped, and so is translating into Chinese.
+    /// Returns whether it was kept.
     @discardableResult
     static func record(source: String, result: String, language: TargetLanguage, tone: String,
                        time: Date = Date(), in folder: URL = defaultFolder) throws -> Bool {
         let source = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let result = result.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard containsChinese(source), !result.isEmpty, result != source else { return false }
+        guard !language.isChinese, containsChinese(source), !result.isEmpty, result != source else { return false }
 
         let entry = Entry(time: time, language: code(language), tone: tone, source: source, result: result)
         var line = try encoder.encode(entry)

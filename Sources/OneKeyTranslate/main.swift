@@ -3,7 +3,8 @@ import Carbon.HIToolbox
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    // Lazy so that --menu-dump can build the menu without putting a second icon in the menu bar.
+    private lazy var statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var busy = false
     private var lastError: String?
     private var failedHotKeys: [String] = []
@@ -26,7 +27,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toneKey(_ language: TargetLanguage) -> String {
-        language == .german ? "germanTone" : "englishTone"
+        switch language {
+        case .german: return "germanTone"
+        case .english: return "englishTone"
+        default: return "\(language.rawValue)Tone"
+        }
+    }
+
+    /// The two shortcuts. Each translates into the language picked for it in the menu: German and English
+    /// unless changed.
+    private struct Shortcut {
+        let id: UInt32
+        let keyCode: Int
+        let label: String
+        let settingKey: String
+        let fallback: TargetLanguage
+    }
+
+    private let shortcuts = [
+        Shortcut(id: 1, keyCode: kVK_ANSI_D, label: "⌃⌥D", settingKey: "shortcutDLanguage", fallback: .german),
+        Shortcut(id: 2, keyCode: kVK_ANSI_E, label: "⌃⌥E", settingKey: "shortcutELanguage", fallback: .english),
+    ]
+
+    private func language(for shortcut: Shortcut) -> TargetLanguage {
+        setting(shortcut.settingKey, default: shortcut.fallback)
+    }
+
+    /// The flavour name kept with a sentence in the sentence book, such as "chat/youth".
+    private func chatFlavour(_ language: TargetLanguage) -> String {
+        switch language {
+        case .german: return germanStyle.rawValue
+        case .english: return englishStyle.rawValue
+        default: return "casual"
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -37,11 +70,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         let modifiers = controlKey | optionKey
-        if !HotKeyCenter.shared.register(id: 1, keyCode: kVK_ANSI_D, modifiers: modifiers, handler: { [weak self] in self?.run(.german) }) {
-            failedHotKeys.append("⌃⌥D")
-        }
-        if !HotKeyCenter.shared.register(id: 2, keyCode: kVK_ANSI_E, modifiers: modifiers, handler: { [weak self] in self?.run(.english) }) {
-            failedHotKeys.append("⌃⌥E")
+        for shortcut in shortcuts {
+            // The language is looked up on each press, so a change in the menu applies right away.
+            let registered = HotKeyCenter.shared.register(id: shortcut.id, keyCode: shortcut.keyCode, modifiers: modifiers) { [weak self] in
+                guard let self else { return }
+                self.run(self.language(for: shortcut))
+            }
+            if !registered { failedHotKeys.append(shortcut.label) }
         }
 
         if !TextBridge.hasAccessibility { TextBridge.requestAccessibility() }
@@ -89,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     )
                     if SentenceBook.isEnabled {
                         // Before pasting, so a sentence still counts when the paste falls back to the pasteboard.
-                        let style = tone == .chat ? "chat/" + (language == .german ? germanStyle.rawValue : englishStyle.rawValue) : tone.rawValue
+                        let style = tone == .chat ? "chat/" + chatFlavour(language) : tone.rawValue
                         do {
                             if try SentenceBook.record(source: captured.text, result: translated, language: language, tone: style) {
                                 try SentenceBook.refreshPDFs([SentenceBook.code(language)])
@@ -137,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        menu.addItem(disabled("德语 ⌃⌥D    英语 ⌃⌥E"))
+        menu.addItem(disabled(shortcuts.map { "\(language(for: $0).menuTitle) \($0.label)" }.joined(separator: "    ")))
         menu.addItem(disabled("    光标在输入框里：翻译输入框（有选中就只翻选中部分，⌘Z 撤回）"))
         menu.addItem(disabled("    选中对方的消息（输入框空着）：起草回复，弹窗显示并已复制"))
         menu.addItem(disabled("    对同一条消息再按一次：换一条回复"))
@@ -146,8 +181,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        menu.addItem(toneItem(for: .german))
-        menu.addItem(toneItem(for: .english))
+        for shortcut in shortcuts {
+            let current = language(for: shortcut)
+            menu.addItem(submenuItem("\(shortcut.label) 翻成：\(current.menuTitle)", choiceMenu(shortcut.settingKey, current: current)))
+        }
+        // One tone setting per language in use (once, if both shortcuts use the same one).
+        var shown = Set<TargetLanguage>()
+        for shortcut in shortcuts where shown.insert(language(for: shortcut)).inserted {
+            menu.addItem(toneItem(for: language(for: shortcut)))
+        }
         menu.addItem(submenuItem("模型", choiceMenu("model", current: model)))
         menu.addItem(sentenceBookItem())
         menu.addItem(.separator())
@@ -179,18 +221,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openLoginItemSettings() { LoginItem.openSystemSettings() }
 
-    /// "德语语气：朋友聊天·Jugend" with the four tones, then that language's chat flavours.
+    /// "德语语气：朋友聊天·Jugend" with the four tones, then, for German and English, their chat flavours.
     private func toneItem(for language: TargetLanguage) -> NSMenuItem {
-        let german = language == .german
         let tone = self.tone(for: language)
         let menu = choiceMenu(toneKey(language), current: tone)
-        menu.addItem(.separator())
-        let flavours = german
-            ? choiceMenu("germanChatStyle", current: germanStyle)
-            : choiceMenu("englishChatStyle", current: englishStyle)
-        menu.addItem(submenuItem("朋友聊天的口味", flavours))
-        var title = "\(german ? "德语" : "英语")语气：\(tone.shortTitle)"
-        if tone == .chat { title += "·\(german ? germanStyle.shortTitle : englishStyle.shortTitle)" }
+        var title = "\(language.name)语气：\(tone.shortTitle)"
+        switch language {
+        case .german:
+            menu.addItem(.separator())
+            menu.addItem(submenuItem("朋友聊天的口味", choiceMenu("germanChatStyle", current: germanStyle)))
+            if tone == .chat { title += "·\(germanStyle.shortTitle)" }
+        case .english:
+            menu.addItem(.separator())
+            menu.addItem(submenuItem("朋友聊天的口味", choiceMenu("englishChatStyle", current: englishStyle)))
+            if tone == .chat { title += "·\(englishStyle.shortTitle)" }
+        default:
+            break
+        }
         return submenuItem(title, menu)
     }
 
@@ -341,8 +388,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-// `--translate de|en [tone] [chat style] <text>` runs one translation with the saved key and prints it, and
-// `--reply de|en [tone] [chat style] <message>` drafts a reply to a message; both print the time taken on stderr
+// `--translate <language code> [tone] [chat style] <text>` runs one translation with the saved key and prints it, and
+// `--reply <language code> [tone] [chat style] <message>` drafts a reply to a message; both print the time taken on stderr
 // and are used to check the API path. Example: --reply de chat franconian 周六一起烧烤吗？
 let arguments = CommandLine.arguments
 if arguments.count >= 4, arguments[1] == "--translate" || arguments[1] == "--reply" {
@@ -351,7 +398,11 @@ if arguments.count >= 4, arguments[1] == "--translate" || arguments[1] == "--rep
         exit(2)
     }
     let replying = arguments[1] == "--reply"
-    let language: TargetLanguage = arguments[2] == "de" ? .german : .english
+    guard let language = TargetLanguage(rawValue: arguments[2]) else {
+        let codes = TargetLanguage.allCases.map(\.rawValue).joined(separator: " ")
+        FileHandle.standardError.write(Data("unknown language \(arguments[2]); use one of: \(codes)\n".utf8))
+        exit(2)
+    }
     var rest = Array(arguments[3...])
     var tone = Tone.natural
     var germanStyle = GermanChatStyle.everyday
@@ -427,6 +478,25 @@ if arguments.count >= 3, arguments[1] == "--book-selftest" {
     } catch {
         FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
         exit(1)
+    }
+    exit(0)
+}
+
+// `--menu-dump` prints the menu as indented text (✓ marks the picked options) and quits; settings can be tried out
+// without saving them by adding them as arguments, e.g. --menu-dump -shortcutELanguage fr -frTone chat.
+if arguments.count >= 2, arguments[1] == "--menu-dump" {
+    MainActor.assumeIsolated {
+        let menu = NSMenu()
+        AppDelegate().menuNeedsUpdate(menu)
+        func dump(_ menu: NSMenu, depth: Int) {
+            let indent = String(repeating: "    ", count: depth)
+            for item in menu.items {
+                if item.isSeparatorItem { print(indent + "——"); continue }
+                print(indent + (item.state == .on ? "✓ " : "") + item.title)
+                if let submenu = item.submenu { dump(submenu, depth: depth + 1) }
+            }
+        }
+        dump(menu, depth: 0)
     }
     exit(0)
 }
