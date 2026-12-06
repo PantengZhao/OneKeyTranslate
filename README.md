@@ -321,4 +321,4 @@ It uses the Claude API with your own API key, which is stored in the macOS Keych
 
 ## License
 
-[MIT](LICENSE) © 2026 PantengZhao
+[MIT](LICENSE) © 2026 Hotpot Studio
