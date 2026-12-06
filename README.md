@@ -6,7 +6,8 @@
 
 <p align="center">
   在任何输入框里用中文打字（或语音输入），按一下快捷键，<br>
-  它就变成德国人、英语母语者真的会发出去的那句话。
+  它就变成德国人、英语母语者真的会发出去的那句话。<br>
+  法语、日语、西班牙语……任何语言也都能一键翻成德语或英语。
 </p>
 
 <p align="center">
@@ -53,7 +54,8 @@
 ## 功能一览
 
 - **原地翻译**：只要输入框支持普通的复制粘贴，任何 app 里都能用。已经在微信、Discord 里日常使用，Mail、浏览器网页也可以。只选中一部分时，就只翻那一部分。
-- **起草回复**：选中别人发来的消息（输入框留空），给出中文意思和建议回复。对同一条消息再按一次，会换一条不同的回复。
+- **任何语言都能当原文**：虽然是为中文设计的，但法语、日语、西班牙语、韩语等打进去，也会翻成德语或英语。目标语言目前只有德语和英语两种。
+- **起草回复**：选中别人发来的消息（输入框留空），给出中文意思和建议回复。对方用什么语言写都可以，看不懂的外语消息也能先看懂再回。对同一条消息再按一次，会换一条不同的回复。
 - **四种语气**，德语和英语各自单独设置：
   - 自然（跟随原文语气）
   - 正式商务
@@ -167,6 +169,7 @@ open ~/Applications/OneKeyTranslate.app
 - **不满意**：按 ⌘Z 撤回，原来的中文就回来了。
 - **等结果时切到了别的 app**：译文不会贴错地方，会留在剪贴板里，需要时 ⌘V。
 - **原文已经是德语或英语**：只做轻微润色，可以用来"让这句更地道"。
+- **原文是别的语言**：直接翻。比如打一句法语按 ⌃⌥E，就变成英语；打一句西班牙语按 ⌃⌥D，就变成德语。
 
 ### 2. 起草回复
 
@@ -265,9 +268,16 @@ defaults write com.panteng.onekeytranslate "NSStatusItem Preferred Position Item
 - 日常聊天用 Haiku 更省钱。
 - 价格见 [claude.com/pricing](https://claude.com/pricing)。在控制台设置每月上限最稳妥。
 
-**能加别的语言吗？**
-- 目前只有德语和英语两个快捷键。
-- 加语言要改 `Translator.swift` 里的 `TargetLanguage` 和 `main.swift` 里的快捷键注册，欢迎 PR。
+**能翻别的语言吗？**
+- **原文**可以是任何语言，下面几种都实测过：
+  - 法语 → 英语
+  - 日语 → 英语
+  - 西班牙语 → 德语
+  - 选中一条韩语消息，起草英语回复
+- **译文**目前只有德语（⌃⌥D）和英语（⌃⌥E）两个快捷键。
+- 句子本只记录从中文翻过去的句子，用别的语言输入不会记进去。
+- 想加更多目标语言（比如法语、日语）：
+  - 要改 `Translator.swift` 里的 `TargetLanguage` 和 `main.swift` 里的快捷键注册，欢迎 PR。
 
 **怎么卸载？**
 - 先在菜单里取消「开机时自动打开」，然后退出。
@@ -312,7 +322,7 @@ $APP --login-item                                             # 查看开机自�
 
 **OneKeyTranslate (一键译)** is a macOS menu bar app for Chinese speakers who chat in German or English.
 
-- **Translate in place**: type or dictate Chinese in any text field, press ⌃⌥D (German) or ⌃⌥E (English), and the text is replaced by what a native speaker would actually send.
+- **Translate in place**: type or dictate Chinese in any text field, press ⌃⌥D (German) or ⌃⌥E (English), and the text is replaced by what a native speaker would actually send. Text in any other language, such as French, Japanese or Spanish, works as well.
 - **Chat tone**: re-says the message the way locals text, with slang, particles and emoji, instead of translating word for word.
 - **Reply drafting**: select a message someone sent you and press the same shortcut. You get a Chinese explanation of the message and a suggested reply, already copied.
 - **Sentence book** (optional): collects your sentences as a printable PDF in iCloud Drive.
